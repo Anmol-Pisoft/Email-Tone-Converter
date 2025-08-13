@@ -1,0 +1,15 @@
+tones:
+  - formal
+  - casual
+  - persuasive
+
+model:
+  name: google/flan-t5-large
+  max_length: 200
+
+logging:
+  file: logs/app.log
+
+mlflow:
+  tracking_uri: http://localhost:5000
+  experiment_name: EmailToneConverter

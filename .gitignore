@@ -1,0 +1,39 @@
+# Python cache / bytecode
+__pycache__/
+*.pyc
+
+# Environment variables & local configs
+.env
+
+# Logs (keep empty folder)
+logs/*
+!logs/.gitkeep
+
+# MLflow artifacts & DB
+mlruns/
+mlflow.db
+
+# Virtual environments
+email-tone-env/
+venv/
+.venv/
+
+# Hugging Face cache and model files
+# (prevents pushing downloaded weights to Git)
+.cache/
+huggingface/
+.huggingface/
+hf_cache/
+models/
+*.bin
+*.safetensors
+*.pt
+*.onnx
+
+# Optional: Other large data folders
+data/
+datasets/
+
+# IDE/Editor configs
+.vscode/
+.idea/
