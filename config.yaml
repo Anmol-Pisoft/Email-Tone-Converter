@@ -13,3 +13,7 @@ logging:
 mlflow:
   tracking_uri: http://localhost:5000
   experiment_name: EmailToneConverter
+
+s3:
+  bucket_name: email-tone-models
+  model_path: models/flan-t5-large

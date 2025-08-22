@@ -1,88 +1,51 @@
-from transformers import pipeline
-import yaml
-import logging
-import os
 import torch
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
+import boto3
+import os
 
-# Load config
-with open("config.yaml", "r") as f:
-    config = yaml.safe_load(f)
+# AWS S3 details
+BUCKET_NAME = "email-tone-models"
+MODEL_PREFIX = "models/flan-t5-large"
+LOCAL_MODEL_DIR = "./flan-t5-large"
 
-# Ensure log directory exists
-os.makedirs(os.path.dirname(config["logging"]["file"]), exist_ok=True)
+# Step 1: Download model from S3 if not available locally
+def download_model_from_s3():
+    if not os.path.exists(LOCAL_MODEL_DIR):
+        print("Downloading model from S3...")
+        os.makedirs(LOCAL_MODEL_DIR, exist_ok=True)
 
-# Logging setup
-logging.basicConfig(
-    filename=config["logging"]["file"],
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s"
-)
+        s3 = boto3.client("s3")
+        paginator = s3.get_paginator("list_objects_v2")
 
-# Device selection (GPU if available, else CPU)
-device = 0 if torch.cuda.is_available() else -1
+        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=MODEL_PREFIX):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                local_path = os.path.join(
+                    LOCAL_MODEL_DIR, os.path.relpath(key, MODEL_PREFIX)
+                )
+                os.makedirs(os.path.dirname(local_path), exist_ok=True)
+                s3.download_file(BUCKET_NAME, key, local_path)
+                print(f"Downloaded {key} → {local_path}")
+    else:
+        print("✅ Model already exists locally, skipping S3 download.")
 
-# Load model once
-try:
-    generator = pipeline(
-        "text2text-generation",
-        model=config["model"]["name"],
-        device=device
-    )
-except Exception as e:
-    logging.error(f"Error loading model: {e}")
-    raise
+# Step 2: Load tokenizer and model
+print("Setting up model...")
+download_model_from_s3()
+tokenizer = AutoTokenizer.from_pretrained(LOCAL_MODEL_DIR)
+model = AutoModelForSeq2SeqLM.from_pretrained(LOCAL_MODEL_DIR)
 
-
-def build_prompt(email_text: str, tone: str) -> str:
-    """
-    Create a richer prompt with explicit instructions for tone.
-    """
-    return (
-        f"Rewrite the following email in a {tone} tone.\n"
-        f"- Adjust vocabulary, phrasing, and sentence structure.\n"
-        f"- Make the tone clearly reflect '{tone}'.\n"
-        f"- Avoid repeating words unless necessary.\n"
-        f"- Keep meaning the same.\n"
-        f"Email: \"{email_text}\""
-    )
-
-
+# Step 3: Rewrite email function
 def rewrite_email(email_text: str, tone: str) -> str:
-    """Rewrite email in the specified tone with improved variation."""
-    if not email_text.strip():
-        logging.warning("Empty email provided")
-        return "No email text entered"
+    prompt = f"Rewrite the following email in a {tone} tone:\n\n{email_text}"
+    inputs = tokenizer(prompt, return_tensors="pt", padding=True, truncation=True)
 
-    prompt = build_prompt(email_text, tone)
+    with torch.no_grad():
+        outputs = model.generate(
+            **inputs,
+            max_length=200,
+            num_beams=5,
+            early_stopping=True
+        )
 
-    try:
-        # For short inputs, use more creative sampling to produce variety
-        if len(email_text) < 50:
-            result = generator(
-                prompt,
-                max_length=80,
-                do_sample=True,
-                top_p=0.9,
-                temperature=0.85,
-                repetition_penalty=1.8,
-                no_repeat_ngram_size=3,
-                early_stopping=True
-            )[0]['generated_text']
-        else:
-            # For longer emails, use beam search for consistency
-            result = generator(
-                prompt,
-                max_length=min(config["model"]["max_length"], 200),
-                num_beams=5,
-                repetition_penalty=2.0,
-                no_repeat_ngram_size=3,
-                temperature=0.7,
-                early_stopping=True
-            )[0]['generated_text']
-
-    except Exception as e:
-        logging.error(f"Error generating text: {e}")
-        return "Error occurred during generation"
-
-    logging.info(f"Tone: {tone} | Input: {email_text} | Output: {result}")
-    return result
+    return tokenizer.decode(outputs[0], skip_special_tokens=True)
