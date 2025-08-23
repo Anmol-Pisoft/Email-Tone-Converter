@@ -4,7 +4,8 @@ tones:
   - persuasive
 
 model:
-  name: google/flan-t5-large
+  name: google/flan-t5-large   # Hugging Face model
+  local_dir: ./flan-t5-large   # Model will be downloaded and stored here
   max_length: 200
 
 logging:
@@ -13,7 +14,3 @@ logging:
 mlflow:
   tracking_uri: http://localhost:5000
   experiment_name: EmailToneConverter
-
-s3:
-  bucket_name: email-tone-models
-  model_path: models/flan-t5-large

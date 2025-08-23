@@ -1,28 +1,29 @@
 import streamlit as st
+import yaml
 from backend import rewrite_email
 
-# Streamlit page setup
-st.set_page_config(page_title="Email Tone Converter", layout="centered")
+# Load config
+with open("config.yaml", "r") as f:
+    config = yaml.safe_load(f)
 
-st.title("📧 Email Tone Converter")
+APP_TITLE = config["app"]["title"]
+APP_HEADER = config["app"]["header"]
+APP_DESCRIPTION = config["app"]["description"]
+TONES = config["tones"]
 
-# User input
-email_text = st.text_area("✍️ Enter your email text here:", height=200)
+# Streamlit UI
+st.set_page_config(page_title=APP_TITLE, layout="centered")
+st.title(APP_HEADER)
+st.write(APP_DESCRIPTION)
 
-tone = st.selectbox(
-    "🎭 Choose a tone:",
-    ["formal", "casual", "persuasive"]
-)
+email_text = st.text_area("✉️ Enter your email text:", height=200)
+tone = st.selectbox("🎭 Choose a tone:", TONES)
 
-# Convert button
-if st.button("🔄 Convert"):
+if st.button("✨ Rewrite Email"):
     if email_text.strip():
-        with st.spinner("Converting... Please wait ⏳"):
-            try:
-                converted_email = rewrite_email(email_text, tone)
-                st.success("✅ Email converted successfully!")
-                st.text_area("📨 Converted Email:", converted_email, height=200)
-            except Exception as e:
-                st.error(f"Error: {str(e)}")
+        with st.spinner("Rewriting in progress..."):
+            rewritten_email = rewrite_email(email_text, tone)
+        st.subheader("📧 Rewritten Email:")
+        st.write(rewritten_email)
     else:
-        st.warning("⚠️ Please enter an email text first.")
+        st.warning("⚠️ Please enter some email text first.")

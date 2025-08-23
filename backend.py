@@ -1,37 +1,33 @@
 import torch
 from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
-import boto3
+import yaml
 import os
 
-# AWS S3 details
-BUCKET_NAME = "email-tone-models"
-MODEL_PREFIX = "models/flan-t5-large"
-LOCAL_MODEL_DIR = "./flan-t5-large"
+# Load config
+with open("config.yaml", "r") as f:
+    config = yaml.safe_load(f)
 
-# Step 1: Download model from S3 if not available locally
-def download_model_from_s3():
+MODEL_NAME = config["model"]["name"]
+LOCAL_MODEL_DIR = config["model"]["local_dir"]
+MAX_LENGTH = config["model"]["max_length"]
+
+# Step 1: Download model from Hugging Face if not available locally
+def download_model():
     if not os.path.exists(LOCAL_MODEL_DIR):
-        print("Downloading model from S3...")
+        print("📥 Downloading model from Hugging Face...")
+        tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+        model = AutoModelForSeq2SeqLM.from_pretrained(MODEL_NAME)
+
         os.makedirs(LOCAL_MODEL_DIR, exist_ok=True)
-
-        s3 = boto3.client("s3")
-        paginator = s3.get_paginator("list_objects_v2")
-
-        for page in paginator.paginate(Bucket=BUCKET_NAME, Prefix=MODEL_PREFIX):
-            for obj in page.get("Contents", []):
-                key = obj["Key"]
-                local_path = os.path.join(
-                    LOCAL_MODEL_DIR, os.path.relpath(key, MODEL_PREFIX)
-                )
-                os.makedirs(os.path.dirname(local_path), exist_ok=True)
-                s3.download_file(BUCKET_NAME, key, local_path)
-                print(f"Downloaded {key} → {local_path}")
+        tokenizer.save_pretrained(LOCAL_MODEL_DIR)
+        model.save_pretrained(LOCAL_MODEL_DIR)
+        print("✅ Model downloaded and saved locally.")
     else:
-        print("✅ Model already exists locally, skipping S3 download.")
+        print("✅ Model already exists locally, skipping download.")
 
 # Step 2: Load tokenizer and model
-print("Setting up model...")
-download_model_from_s3()
+print("⚙️ Setting up model...")
+download_model()
 tokenizer = AutoTokenizer.from_pretrained(LOCAL_MODEL_DIR)
 model = AutoModelForSeq2SeqLM.from_pretrained(LOCAL_MODEL_DIR)
 
@@ -43,7 +39,7 @@ def rewrite_email(email_text: str, tone: str) -> str:
     with torch.no_grad():
         outputs = model.generate(
             **inputs,
-            max_length=200,
+            max_length=MAX_LENGTH,
             num_beams=5,
             early_stopping=True
         )
